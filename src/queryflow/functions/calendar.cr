@@ -6,26 +6,47 @@ module QueryFlow
     #
     # :nodoc:
     enum TimePart
+      # Nanosecond component (0–999,999,999).
       Nanosecond
+      # Microsecond component (0–999,999).
       Microsecond
+      # Millisecond component (0–999).
       Millisecond
+      # Second component (0–59).
       Second
+      # Minute component (0–59).
       Minute
+      # Hour component (0–23).
       Hour
+      # Day of month (1–31).
       Day
+      # ISO-8601 week of year (1–53).
       Week
+      # Calendar month (1–12).
       Month
+      # Calendar quarter (1–4).
       Quarter
+      # Calendar year.
       Year
+      # Decade (`year // 10`).
       Decade
+      # Century (`(year - 1) // 100 + 1`).
       Century
+      # Millennium (`(year - 1) // 1000 + 1`).
       Millennium
+      # ISO-8601 week-numbering year.
       IsoYear
+      # Day of week with Sunday = 0 through Saturday = 6.
       DayOfWeek
+      # ISO-8601 day of week with Monday = 1 through Sunday = 7.
       IsoDayOfWeek
+      # Day of year (1–366).
       DayOfYear
+      # Whole seconds since Unix epoch (1970-01-01T00:00:00Z).
       Epoch
 
+      # Parses a case-insensitive SQL date/time field name into a `TimePart`,
+      # returning `nil` if unrecognized.
       def self.from_name?(name : String) : TimePart?
         case name.downcase
         when "nanosecond", "nanoseconds"   then Nanosecond
@@ -65,10 +86,12 @@ module QueryFlow
     module Calendar
       extend self
 
+      # Number of nanoseconds in a standard 24-hour day.
       NS_PER_DAY = 86_400_000_000_000_i64
 
-      # Days from 1970 to 0001-01-01 and 9999-12-31, the range of `Time`.
-      MIN_DAY =  -719_162_i64
+      # Minimum day offset from 1970-01-01 representable by `Time` (`0001-01-01`).
+      MIN_DAY = -719_162_i64
+      # Maximum day offset from 1970-01-01 representable by `Time` (`9999-12-31`).
       MAX_DAY = 2_932_896_i64
 
       # Returns the ticks per day of `type`, or `nil` unless it is a date or timestamp.
@@ -186,6 +209,7 @@ module QueryFlow
         {day, rest * (NS_PER_DAY // ticks_per_day)}
       end
 
+      # Floors `ticks` down to the nearest multiple of `step_ns` expressed in `ticks_per_day` units.
       private def floor(ticks : Int64, step_ns : Int64, ticks_per_day : Int64) : Int64
         step = step_ns // (NS_PER_DAY // ticks_per_day)
         step <= 1 ? ticks : ticks &- ticks % step
@@ -200,6 +224,8 @@ module QueryFlow
       @text : Bytes?
       @value : T?
 
+      # Wraps `@column` with a parser callback `@parse` that caches the last
+      # parsed string value across consecutive identical rows.
       def initialize(@column : Arrow::ColumnArray, &@parse : String -> T)
       end
 

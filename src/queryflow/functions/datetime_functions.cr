@@ -6,14 +6,22 @@ module QueryFlow
     # ------------------------------------------------------------------
     # Date / Time Constants & Conversion Helpers
     # ------------------------------------------------------------------
-    private NS_PER_MICRO =         1_000_i64
-    private NS_PER_MILLI =     1_000_000_i64
-    private NS_PER_SEC   = 1_000_000_000_i64
-    private NS_PER_MIN   = 60_i64 * NS_PER_SEC
-    private NS_PER_HOUR  = 3_600_i64 * NS_PER_SEC
-    private NS_PER_DAY   = 86_400_i64 * NS_PER_SEC
+    # Nanoseconds per microsecond (`1_000`).
+    private NS_PER_MICRO = 1_000_i64
+    # Nanoseconds per millisecond (`1_000_000`).
+    private NS_PER_MILLI = 1_000_000_i64
+    # Nanoseconds per second (`1_000_000_000`).
+    private NS_PER_SEC = 1_000_000_000_i64
+    # Nanoseconds per minute (`60 * NS_PER_SEC`).
+    private NS_PER_MIN = 60_i64 * NS_PER_SEC
+    # Nanoseconds per hour (`3_600 * NS_PER_SEC`).
+    private NS_PER_HOUR = 3_600_i64 * NS_PER_SEC
+    # Nanoseconds per 24-hour day (`86_400 * NS_PER_SEC`).
+    private NS_PER_DAY = 86_400_i64 * NS_PER_SEC
+    # Seconds per 24-hour day (`86_400`).
     private SECS_PER_DAY = 86_400_i64
 
+    # Converts a raw `Int64` epoch timestamp in `unit` to a UTC `Time`.
     private def self.timestamp_int64_to_time(raw : Int64, unit : Arrow::TimeUnit) : Time
       case unit
       when .second?
@@ -31,6 +39,8 @@ module QueryFlow
       end
     end
 
+    # Converts a `Time` into an `Int64` epoch value scaled to `unit`, raising
+    # `ArithmeticError` on `Int64` nanosecond overflow.
     private def self.time_to_timestamp_int64(t : Time, unit : Arrow::TimeUnit) : Int64
       case unit
       when .second?
@@ -54,10 +64,13 @@ module QueryFlow
       end
     end
 
+    # Converts a `Time` into a `Date32` (`Int32` days since 1970-01-01).
     private def self.time_to_date32(t : Time) : Int32
       (t.to_unix // SECS_PER_DAY).to_i32
     end
 
+    # Reads row `row` of `arr` (Timestamp, Date32, numeric epoch, or ISO-8601
+    # string) as a nullable UTC `Time`.
     private def self.read_time(
       arr : Arrow::ColumnArray,
       row : Int32,
@@ -97,13 +110,18 @@ module QueryFlow
       end
     end
 
+    # Regular expression matching ISO-8601 / SQL date and timestamp strings with
+    # optional fractional seconds and timezone offsets.
     private ISO_TS_REGEX = /\A(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?)?(Z|[+-]\d{2}:?\d{2})?\z/
 
+    # Translates Chrono/PostgreSQL `%f` microsecond specifiers into Crystal's `%6N`.
     private def self.normalize_strftime_format(fmt : String) : String
       # Chrono/PostgreSQL/Python '%f' (microseconds) -> Crystal '%6N'
       fmt.gsub("%f", "%6N")
     end
 
+    # Parses `s` into a UTC `Time` using explicit `formats` (when given) or
+    # standard ISO-8601 / RFC-3339 parsing.
     private def self.parse_timestamp_string(s : String, formats : Array(String)? = nil) : Time
       trimmed = s.strip
       if fmts = formats
@@ -198,6 +216,8 @@ module QueryFlow
       end
     end
 
+    # Parses a human-readable `date_bin` stride string (e.g. `"5 minutes"`, `"1d 2h"`)
+    # into a total nanosecond duration.
     private def self.parse_stride_string_ns(s : String) : Int64
       total = 0_i64
       matched = false
@@ -223,6 +243,8 @@ module QueryFlow
       total
     end
 
+    # Reads a `date_bin` stride value at `row` from an `IntervalArray`, `Duration`,
+    # or integer column as nanoseconds, returning `nil` for SQL NULL.
     private def self.read_stride_ns(arr : Arrow::ColumnArray, row : Int32) : Int64?
       arr, row = unwrap_row(arr, row)
       return nil if arr.is_a?(Arrow::NullColumnArray) || arr.null?(row)
@@ -260,10 +282,13 @@ module QueryFlow
       end
     end
 
+    # Returns the elapsed nanoseconds since midnight (`00:00:00`) for `t`.
     private def self.time_of_day_ns(t : Time) : Int64
       ((t.hour.to_i64 * 3600_i64 + t.minute.to_i64 * 60_i64 + t.second.to_i64) * NS_PER_SEC) + t.nanosecond.to_i64
     end
 
+    # Computes the calendar difference `t1 - t2` as an `Arrow::IntervalMonthDayNano`
+    # matching PostgreSQL `age(t1, t2)` semantics.
     private def self.compute_calendar_age(t1 : Time, t2 : Time) : Arrow::IntervalMonthDayNano
       if t1 < t2
         return -compute_calendar_age(t2, t1)
@@ -290,6 +315,7 @@ module QueryFlow
       Arrow::IntervalMonthDayNano.new((years * 12 + months).to_i32, days.to_i32, nanos)
     end
 
+    # Registers a `to_timestamp*` SQL UDF named `name` producing `Timestamp(unit)` values.
     private def self.register_to_timestamp_variant(
       session : Session,
       name : String,
@@ -348,6 +374,9 @@ module QueryFlow
       end
     end
 
+    # Registers all date and timestamp SQL UDFs (`date_trunc`, `extract`, `date_part`,
+    # `now`, `now_ns`, `current_timestamp`, `current_date`, `to_timestamp*`, `to_date`,
+    # `to_char`, `strftime`, `make_date`, `date_bin`, `age`) on `session`.
     private def self.register_datetime_functions(session : Session) : Nil
       # date_trunc(unit, ts) — honors Timestamp TimeUnit AND supports Date32
       date_trunc_udf = DynamicScalarUDF.new(

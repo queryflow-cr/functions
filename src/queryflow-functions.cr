@@ -4,6 +4,7 @@ require "./queryflow/functions/variant"
 require "./queryflow/functions/builtin_functions"
 
 module QueryFlow
+  # Extends `QueryFlow::Session` with the built-in vectorized SQL scalar function pack.
   class Session
     # Registers the full built-in vectorized SQL scalar function pack
     # (JSON, Variant, strings, date/time, math, nested, crypto/hashing, and

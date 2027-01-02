@@ -7,6 +7,7 @@ module QueryFlow
     # String & Regexp Functions (Apache DataFusion datafusion-functions parity)
     # ------------------------------------------------------------------
 
+    # Compiles `pattern` into a `Regex` honoring SQL flag characters (`i`, `m`, `s`, `x`, `g`, `c`).
     private def self.compile_regex_with_flags(pattern : String, flags : String? = nil) : Regex
       opts = Regex::Options::None
       if f = flags
@@ -26,6 +27,7 @@ module QueryFlow
       Regex.new(pattern, opts)
     end
 
+    # Left-pads or truncates `s` to `target_len` characters using repeating `fill`.
     private def self.lpad_string(s : String, target_len : Int32, fill : String) : String
       return "" if target_len <= 0
       slen = s.size
@@ -42,6 +44,7 @@ module QueryFlow
       end
     end
 
+    # Right-pads or truncates `s` to `target_len` characters using repeating `fill`.
     private def self.rpad_string(s : String, target_len : Int32, fill : String) : String
       return "" if target_len <= 0
       slen = s.size
@@ -58,6 +61,8 @@ module QueryFlow
       end
     end
 
+    # Replaces characters in `s` matching `from` with corresponding characters in `to`
+    # (or deletes them if `to` is shorter), matching PostgreSQL `translate`.
     private def self.translate_string(s : String, from : String, to : String) : String
       return s if from.empty?
       from_chars = from.chars
@@ -80,6 +85,7 @@ module QueryFlow
       end
     end
 
+    # Capitalizes the first alphanumeric character of each word in `s` and lowercases the rest.
     private def self.initcap_string(s : String) : String
       new_word = true
       String.build(s.bytesize) do |io|
@@ -99,6 +105,7 @@ module QueryFlow
       end
     end
 
+    # Computes the Unicode character-level Levenshtein edit distance between `a` and `b`.
     private def self.levenshtein_distance(a : String, b : String) : Int64
       return b.size.to_i64 if a.empty?
       return a.size.to_i64 if b.empty?
@@ -126,6 +133,8 @@ module QueryFlow
       prev[n].to_i64
     end
 
+    # Returns the substring of `s` before (positive `count`) or after (negative `count`)
+    # the `|count|`-th occurrence of `delim`.
     private def self.substr_index_string(s : String, delim : String, count : Int64) : String
       return "" if count == 0 || delim.empty?
       if count > 0
@@ -159,6 +168,7 @@ module QueryFlow
       end
     end
 
+    # Returns `true` if all `len` bytes at `ptr` are 7-bit ASCII (`< 0x80`) using SWAR 8-byte checks.
     @[AlwaysInline]
     private def self.bytes_all_ascii?(ptr : Pointer(UInt8), len : Int32) : Bool
       i = 0
@@ -175,6 +185,7 @@ module QueryFlow
       true
     end
 
+    # Counts the number of UTF-8 code points in `byte_len` bytes at `ptr`.
     @[AlwaysInline]
     private def self.utf8_char_length(ptr : Pointer(UInt8), byte_len : Int32) : Int64
       return byte_len.to_i64 if bytes_all_ascii?(ptr, byte_len)
@@ -242,6 +253,7 @@ module QueryFlow
       end
     end
 
+    # Returns `true` if byte slice `text` contains the contiguous subslice `part`.
     private def self.includes_bytes?(text : Bytes, part : Bytes) : Bool
       return true if part.empty?
       first = part[0]
@@ -254,6 +266,8 @@ module QueryFlow
       false
     end
 
+    # Fast SIMD/SWAR-friendly ASCII case transform (`lower`/`upper`) over a
+    # `Utf8ViewArray`, falling back to Unicode `String#downcase`/`#upcase` per non-ASCII row.
     private def self.ascii_case_transform(
       arr : Arrow::Utf8ViewArray,
       pool : Arrow::MemoryPool,
@@ -324,6 +338,8 @@ module QueryFlow
       end
     end
 
+    # Registers all string and regular-expression SQL UDFs (case transforms, trimming,
+    # padding, substring/split/replace, Levenshtein, Base64/hex encoding, and `regexp_*`) on `session`.
     private def self.register_string_functions(session : Session) : Nil
       # lower(s)
       lower_fn = ->(args : Array(Arrow::ColumnArray), pool : Arrow::MemoryPool) : Arrow::ColumnArray do

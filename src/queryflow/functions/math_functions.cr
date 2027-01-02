@@ -6,6 +6,8 @@ module QueryFlow
     # Math Functions (Apache DataFusion datafusion-functions::math parity)
     # ------------------------------------------------------------------
 
+    # Computes element-wise absolute value for a signed integer `PrimitiveArray(T)`,
+    # raising `ArithmeticError` on `T::MIN` overflow.
     private def self.abs_signed_primitive(
       arr : Arrow::PrimitiveArray(T),
       pool : Arrow::MemoryPool,
@@ -45,6 +47,7 @@ module QueryFlow
       end
     end
 
+    # Computes element-wise absolute value for a floating-point `PrimitiveArray(T)`.
     private def self.abs_float_primitive(
       arr : Arrow::PrimitiveArray(T),
       pool : Arrow::MemoryPool,
@@ -72,6 +75,7 @@ module QueryFlow
       end
     end
 
+    # Copies an unsigned integer `PrimitiveArray(T)` into a new buffer (absolute value is identity).
     private def self.abs_unsigned_primitive(
       arr : Arrow::PrimitiveArray(T),
       pool : Arrow::MemoryPool,
@@ -88,6 +92,7 @@ module QueryFlow
       Arrow::PrimitiveArray(T).new(out_buf, len, arr.validity.try(&.retain), arr.data_type)
     end
 
+    # Registers a 1-argument `Float64 -> Float64` math SQL UDF named `name` on `session`.
     private def self.register_unary_f64_math(
       session : Session,
       name : String,
@@ -113,6 +118,7 @@ module QueryFlow
       end
     end
 
+    # Returns the unsigned magnitude `|v|` of any `Int64`, handling `Int64::MIN` without overflow.
     private def self.u64_abs_i64(v : Int64) : UInt64
       if v == Int64::MIN
         0x8000_0000_0000_0000_u64
@@ -123,6 +129,7 @@ module QueryFlow
       end
     end
 
+    # Computes the greatest common divisor of two `UInt64` values via Euclid's algorithm.
     private def self.gcd_u64(a : UInt64, b : UInt64) : UInt64
       x = a
       y = b
@@ -132,6 +139,7 @@ module QueryFlow
       x
     end
 
+    # Truncates `v` toward zero to `digits` decimal places (negative `digits` truncates left of the decimal point).
     private def self.trunc_f64(v : Float64, digits : Int32) : Float64
       return v if v.nan? || v.infinite? || v == 0.0
       return v.trunc if digits == 0
@@ -149,6 +157,9 @@ module QueryFlow
       end
     end
 
+    # Registers all math SQL UDFs (`abs`, `round`, `ceil`/`ceiling`, `floor`, `sqrt`,
+    # trig/hyperbolic, logs, `pow`/`power`, `trunc`, `pi`, `random`, `isnan`, `iszero`,
+    # `nanvl`, `greatest`, `least`, `gcd`, `lcm`, `factorial`) on `session`.
     private def self.register_math_functions(session : Session) : Nil
       # abs(x): unwraps ConstantArray, supports signed/unsigned ints & floats, guards Int::MIN safely
       abs_udf = DynamicScalarUDF.new(

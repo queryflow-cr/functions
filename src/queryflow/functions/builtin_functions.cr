@@ -128,6 +128,7 @@ module QueryFlow
         @registers.fill(0_u8)
       end
 
+      # Evaluates Ertl's `sigma(x)` series used for small-cardinality bias correction.
       private def ertl_sigma(x : Float64) : Float64
         return Float64::INFINITY if x == 1.0
         y = 1.0
@@ -142,6 +143,7 @@ module QueryFlow
         z
       end
 
+      # Evaluates Ertl's `tau(x)` series used for large-cardinality bias correction.
       private def ertl_tau(x : Float64) : Float64
         return 0.0 if x == 0.0 || x == 1.0
         y = 1.0
@@ -334,11 +336,13 @@ module QueryFlow
         @centroids
       end
 
+      # Maps quantile `q` in `[0, 1]` to T-Digest scale index `k` using the `k1` arcsine scale function.
       private def scale_k(q : Float64) : Float64
         clamped = q < 0.0 ? 0.0 : (q > 1.0 ? 1.0 : q)
         (@compression / (2.0 * Math::PI)) * Math.asin(2.0 * clamped - 1.0)
       end
 
+      # Inverse of `#scale_k`: maps scale index `k` back to quantile `q` in `[0, 1]`.
       private def scale_q(k : Float64) : Float64
         max_k = @compression * 0.25
         return 1.0 if k >= max_k
@@ -350,24 +354,34 @@ module QueryFlow
     # ------------------------------------------------------------------
     # JSON Path Parsing & Zero-DOM Streaming Byte Navigation
     # ------------------------------------------------------------------
+    # Single navigation step inside a parsed JSONPath expression (object key or array index).
     private struct JsonPathStep
+      # Object member name to match, or `nil` for array index steps.
       getter key : String?
+      # Pre-sliced UTF-8 bytes of `#key` for zero-allocation byte comparison.
       getter key_bytes : Bytes?
+      # Zero-based array element index to match, or `nil` for object key steps.
       getter index : Int32?
 
+      # Creates a JSONPath step matching either object `@key` or array `@index`.
       def initialize(@key : String? = nil, @index : Int32? = nil)
         @key_bytes = @key.try(&.to_slice)
       end
     end
 
+    # Compiled JSONPath navigation plan with optional literal dotted-key fallback.
     private struct ParsedJsonPath
+      # Primary sequence of object/array navigation steps.
       getter steps : Array(JsonPathStep)
+      # Optional single-key fallback when a bare dotted path matches a literal object key.
       getter literal_fallback : Array(JsonPathStep)?
 
+      # Creates a `ParsedJsonPath` with primary `@steps` and optional `@literal_fallback`.
       def initialize(@steps : Array(JsonPathStep), @literal_fallback : Array(JsonPathStep)? = nil)
       end
     end
 
+    # Compiles `path` into a `ParsedJsonPath` with literal dotted-key fallback when applicable.
     private def self.parse_json_path_spec(path : String) : ParsedJsonPath
       steps = parse_json_path(path)
       fallback = if steps.size > 1 && !path.starts_with?('$') && !path.includes?('[')
@@ -376,6 +390,8 @@ module QueryFlow
       ParsedJsonPath.new(steps, fallback)
     end
 
+    # Extracts the raw JSON value slice matched by `spec` from `doc_bytes`, trying
+    # `spec.literal_fallback` if primary path navigation yields `nil`.
     @[AlwaysInline]
     private def self.extract_json_slice(doc_bytes : Bytes, spec : ParsedJsonPath) : Bytes?
       if s = fast_json_extract_slice(doc_bytes, spec.steps)
@@ -388,6 +404,7 @@ module QueryFlow
       end
     end
 
+    # Parses a JSONPath string (e.g. `$.a.b[0]`, `a.b`, `$['k']`) into `JsonPathStep`s.
     private def self.parse_json_path(path : String) : Array(JsonPathStep)
       steps = [] of JsonPathStep
       p = path
@@ -429,11 +446,13 @@ module QueryFlow
       steps
     end
 
+    # Returns `true` if `b` is RFC 8259 JSON whitespace (` `, `\t`, `\n`, or `\r`).
     @[AlwaysInline]
     private def self.json_is_ws?(b : UInt8) : Bool
       b == 0x20_u8 || b == 0x09_u8 || b == 0x0A_u8 || b == 0x0D_u8
     end
 
+    # Advances `pos` past any RFC 8259 JSON whitespace bytes within `[0, len)`.
     @[AlwaysInline]
     private def self.json_skip_ws(ptr : Pointer(UInt8), len : Int32, pos : Int32) : Int32
       while pos < len && json_is_ws?(ptr[pos])
@@ -674,12 +693,14 @@ module QueryFlow
       Bytes.new(ptr + val_start, val_end - val_start)
     end
 
+    # Returns `true` if `bytes` contains a backslash (`\`) escape character.
     @[AlwaysInline]
     private def self.json_bytes_has_escape?(bytes : Bytes) : Bool
       return false if bytes.empty?
       !LibC.memchr(bytes.to_unsafe.as(Void*), 0x5C, bytes.size).null?
     end
 
+    # Returns `true` if numeric slice `bytes` contains an exponent indicator (`e` or `E`).
     @[AlwaysInline]
     private def self.json_bytes_has_exponent?(bytes : Bytes) : Bool
       return false if bytes.empty?
@@ -687,6 +708,8 @@ module QueryFlow
       !LibC.memchr(ptr.as(Void*), 0x65, bytes.size).null? || !LibC.memchr(ptr.as(Void*), 0x45, bytes.size).null?
     end
 
+    # Returns `true` if a JSON object or array slice contains unquoted whitespace
+    # (meaning it requires normalization before compact JSON emission).
     private def self.json_compound_has_unquoted_ws?(bytes : Bytes) : Bool
       ptr = bytes.to_unsafe
       len = bytes.size
@@ -706,12 +729,14 @@ module QueryFlow
       false
     end
 
+    # Decodes a quoted JSON string slice with escapes into a Crystal `String`, or `nil` if invalid.
     private def self.json_unescape_string_slice(quoted_slice : Bytes) : String?
       JSON.parse(String.new(quoted_slice)).as_s?
     rescue JSON::ParseException
       nil
     end
 
+    # Parses and re-serializes a raw JSON slice into compact canonical JSON, or `nil` if invalid.
     private def self.json_normalize_slice(slice : Bytes) : String?
       JSON.parse(String.new(slice)).to_json
     rescue JSON::ParseException

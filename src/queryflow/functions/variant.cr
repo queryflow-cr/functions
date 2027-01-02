@@ -43,6 +43,7 @@ module QueryFlow
         register_is_variant_null(session)
       end
 
+      # Registers `to_variant(json_str)` encoding JSON text into binary Variant blobs.
       private def register_to_variant(session : ::QueryFlow::Session) : Nil
         session.register_udf("to_variant", Arrow::DataType.binary_view) do |args, pool|
           unless args.size == 1
@@ -78,6 +79,7 @@ module QueryFlow
         end
       end
 
+      # Registers `variant_get(variant, path)` extracting a nested Variant sub-value as a binary blob.
       private def register_variant_get(session : ::QueryFlow::Session) : Nil
         session.register_udf("variant_get", Arrow::DataType.binary_view) do |args, pool|
           unless args.size == 2
@@ -104,6 +106,7 @@ module QueryFlow
         end
       end
 
+      # Registers `variant_get_str(variant, path)` extracting a string, date, or timestamp as `Utf8View`.
       private def register_variant_get_str(session : ::QueryFlow::Session) : Nil
         session.register_udf("variant_get_str", Arrow::DataType.utf8_view) do |args, pool|
           unless args.size == 2
@@ -136,6 +139,7 @@ module QueryFlow
         end
       end
 
+      # Registers `variant_get_int(variant, path)` extracting an integer field as `Int64`.
       private def register_variant_get_int(session : ::QueryFlow::Session) : Nil
         session.register_udf("variant_get_int", Arrow::DataType.int64) do |args, pool|
           unless args.size == 2
@@ -162,6 +166,7 @@ module QueryFlow
         end
       end
 
+      # Registers `variant_get_float(variant, path)` extracting a numeric field as `Float64`.
       private def register_variant_get_float(session : ::QueryFlow::Session) : Nil
         session.register_udf("variant_get_float", Arrow::DataType.float64) do |args, pool|
           unless args.size == 2
@@ -188,6 +193,7 @@ module QueryFlow
         end
       end
 
+      # Registers `variant_get_bool(variant, path)` extracting a boolean field as `Boolean`.
       private def register_variant_get_bool(session : ::QueryFlow::Session) : Nil
         session.register_udf("variant_get_bool", Arrow::DataType.boolean) do |args, pool|
           unless args.size == 2
@@ -215,6 +221,7 @@ module QueryFlow
         end
       end
 
+      # Registers `variant_type(variant [, path])` returning the Variant type name as `Utf8View`.
       private def register_variant_type(session : ::QueryFlow::Session) : Nil
         session.register_udf("variant_type", Arrow::DataType.utf8_view) do |args, pool|
           unless args.size == 1 || args.size == 2
@@ -241,6 +248,7 @@ module QueryFlow
         end
       end
 
+      # Registers `variant_to_json(variant)` serializing a binary Variant blob back to JSON text.
       private def register_variant_to_json(session : ::QueryFlow::Session) : Nil
         session.register_udf("variant_to_json", Arrow::DataType.utf8_view) do |args, pool|
           unless args.size == 1
@@ -266,6 +274,7 @@ module QueryFlow
         end
       end
 
+      # Registers `is_variant_null(variant [, path])` returning `true` for SQL NULL, missing paths, or Variant null.
       private def register_is_variant_null(session : ::QueryFlow::Session) : Nil
         session.register_udf("is_variant_null", Arrow::DataType.boolean, nullable: false) do |args, pool|
           unless args.size == 1 || args.size == 2
@@ -288,6 +297,7 @@ module QueryFlow
         end
       end
 
+      # Unwraps nested `Arrow::ConstantArray` wrappers and returns `{underlying_array, effective_row}`.
       private def unwrap_row(arr : Arrow::ColumnArray, row : Int32) : {Arrow::ColumnArray, Int32}
         while arr.is_a?(Arrow::ConstantArray)
           arr = arr.value
@@ -296,6 +306,7 @@ module QueryFlow
         {arr, row}
       end
 
+      # Reads a nullable UTF-8 string argument at `row` from a `Utf8ViewArray` or `DictionaryArray`.
       private def read_string_arg(arr : Arrow::ColumnArray, row : Int32) : String?
         arr, row = unwrap_row(arr, row)
         return nil if arr.is_a?(Arrow::NullColumnArray) || arr.null?(row)
@@ -309,6 +320,7 @@ module QueryFlow
         end
       end
 
+      # Reads a nullable `Arrow::Variant::VariantRef` at `row` from a `BinaryViewArray`.
       private def read_variant_ref(arr : Arrow::ColumnArray, row : Int32) : Arrow::Variant::VariantRef?
         arr, row = unwrap_row(arr, row)
         return nil if arr.is_a?(Arrow::NullColumnArray) || arr.null?(row)
@@ -320,6 +332,8 @@ module QueryFlow
         end
       end
 
+      # Resolves JSON-style `path` at `row` against the Variant blob in `v_arr`,
+      # returning `nil` if either input is NULL or the path does not match.
       private def resolve_variant_path(
         v_arr : Arrow::ColumnArray,
         p_arr : Arrow::ColumnArray,
