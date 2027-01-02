@@ -11,17 +11,24 @@ module QueryFlow
     # ------------------------------------------------------------------
     # Pure-Crystal XXHash64 (canonical specification, zero dependencies)
     # ------------------------------------------------------------------
+    # XXHash64 canonical mixing prime 1.
     private XXH_PRIME64_1 = 0x9E3779B185EBCA87_u64
+    # XXHash64 canonical mixing prime 2.
     private XXH_PRIME64_2 = 0xC2B2AE3D27D4EB4F_u64
+    # XXHash64 canonical mixing prime 3.
     private XXH_PRIME64_3 = 0x165667B19E3779F9_u64
+    # XXHash64 canonical mixing prime 4.
     private XXH_PRIME64_4 = 0x85EBCA77C2B2AE63_u64
+    # XXHash64 canonical mixing prime 5.
     private XXH_PRIME64_5 = 0x27D4EB2F165667C5_u64
 
+    # Rotates 64-bit unsigned integer `x` left by `r` bits.
     @[AlwaysInline]
     private def self.rotl64(x : UInt64, r : Int32) : UInt64
       (x << r) | (x >> (64 - r))
     end
 
+    # Performs a single XXHash64 stripe accumulation round on `acc` with lane `input`.
     @[AlwaysInline]
     private def self.xxh64_round(acc : UInt64, input : UInt64) : UInt64
       acc = acc &+ (input &* XXH_PRIME64_2)
@@ -29,6 +36,7 @@ module QueryFlow
       acc &* XXH_PRIME64_1
     end
 
+    # Merges an individual XXHash64 lane accumulator `val` into the combined state `acc`.
     @[AlwaysInline]
     private def self.xxh64_merge_round(acc : UInt64, val : UInt64) : UInt64
       v = xxh64_round(0_u64, val)
@@ -36,6 +44,7 @@ module QueryFlow
       (acc &* XXH_PRIME64_1) &+ XXH_PRIME64_4
     end
 
+    # Reads a little-endian `UInt64` from `ptr` at byte offset `off`.
     @[AlwaysInline]
     private def self.read_u64_le(ptr : Pointer(UInt8), off : Int32) : UInt64
       ptr[off].to_u64 |
@@ -48,6 +57,7 @@ module QueryFlow
         (ptr[off + 7].to_u64 << 56)
     end
 
+    # Reads a little-endian `UInt32` from `ptr` at byte offset `off`.
     @[AlwaysInline]
     private def self.read_u32_le(ptr : Pointer(UInt8), off : Int32) : UInt32
       ptr[off].to_u32 |
@@ -130,6 +140,8 @@ module QueryFlow
     # ------------------------------------------------------------------
     # Cryptographic Digest & Misc Helpers
     # ------------------------------------------------------------------
+    # Computes the raw digest bytes of `data` using the named cryptographic hash
+    # algorithm (`md5`, `sha1`, `sha224`, `sha256`, `sha384`, `sha512`, `blake2s`, `blake2b`).
     private def self.compute_digest_bytes(data : Bytes, algo : String) : Bytes
       case algo.downcase
       when "md5"
@@ -156,6 +168,8 @@ module QueryFlow
       end
     end
 
+    # Registers a 1-argument hex-encoded cryptographic digest UDF named `name`
+    # backed by `algo` on `session`.
     private def self.register_hex_digest_udf(
       session : Session,
       name : String,
@@ -181,6 +195,7 @@ module QueryFlow
       end
     end
 
+    # Registers all cryptographic digest, `xxhash64`, and `uuid` SQL UDFs on `session`.
     private def self.register_crypto_functions(session : Session) : Nil
       register_hex_digest_udf(session, "md5", "md5")
       register_hex_digest_udf(session, "sha224", "sha224")

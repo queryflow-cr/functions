@@ -7,18 +7,21 @@ module QueryFlow
     # (Apache DataFusion datafusion-functions-nested parity)
     # ------------------------------------------------------------------
 
+    # Unwraps `ConstantArray` wrappers around a `ListArray` at `row`, returning `{nil, 0}` if NULL.
     private def self.unwrap_list_row(arr : Arrow::ColumnArray, row : Int32) : {Arrow::ListArray?, Int32}
       u_arr, u_idx = unwrap_row(arr, row)
       return {nil, 0} if u_arr.is_a?(Arrow::NullColumnArray) || u_arr.null?(u_idx)
       {u_arr.as(Arrow::ListArray), u_idx}
     end
 
+    # Unwraps `ConstantArray` wrappers around a `MapArray` at `row`, returning `{nil, 0}` if NULL.
     private def self.unwrap_map_row(arr : Arrow::ColumnArray, row : Int32) : {Arrow::MapArray?, Int32}
       u_arr, u_idx = unwrap_row(arr, row)
       return {nil, 0} if u_arr.is_a?(Arrow::NullColumnArray) || u_arr.null?(u_idx)
       {u_arr.as(Arrow::MapArray), u_idx}
     end
 
+    # Returns the innermost non-`List` element `Arrow::DataType` of a possibly nested list type `dt`.
     private def self.flatten_leaf_type(dt : Arrow::DataType) : Arrow::DataType
       cur = dt
       while cur.list?
@@ -27,6 +30,7 @@ module QueryFlow
       cur
     end
 
+    # Recursively appends leaf element `ArrayRef`s from nested `ListArray` `la` at `row` into `out_refs`.
     private def self.collect_flattened_refs(
       la : Arrow::ListArray,
       row : Int32,
@@ -46,6 +50,7 @@ module QueryFlow
       end
     end
 
+    # Recursively counts the total number of leaf elements in a `ListArray` (or entries in a `MapArray`) at `row`.
     private def self.recursive_cardinality(arr : Arrow::ColumnArray, row : Int32) : Int64
       u_arr, u_idx = unwrap_row(arr, row)
       return 0_i64 if u_arr.is_a?(Arrow::NullColumnArray) || u_arr.null?(u_idx)
@@ -69,6 +74,7 @@ module QueryFlow
       end
     end
 
+    # Returns `true` if `la` at `row` contains an element equal to `{needle_arr, needle_idx}`.
     private def self.list_contains_element?(
       la : Arrow::ListArray,
       row : Int32,
@@ -83,6 +89,8 @@ module QueryFlow
       false
     end
 
+    # Builds an `Int64` `ListArray` of arithmetic progressions for `range` (`inclusive: false`)
+    # or `generate_series` (`inclusive: true`).
     private def self.build_series_list(
       args : Array(Arrow::ColumnArray),
       inclusive : Bool,
@@ -151,6 +159,9 @@ module QueryFlow
       end
     end
 
+    # Registers all nested-type SQL UDFs (`make_array`, `array_*`, `cardinality`, `flatten`,
+    # `range`, `generate_series`, `named_struct`, `struct`, `map`, `map_keys`, `map_values`,
+    # `map_entries`, `map_extract`) on `session`.
     private def self.register_nested_functions(session : Session) : Nil
       # ------------------------------------------------------------------
       # 1. make_array(e1, e2, ...) -> List<T>

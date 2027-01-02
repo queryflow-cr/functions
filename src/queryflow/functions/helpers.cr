@@ -67,10 +67,12 @@ module QueryFlow
     # ------------------------------------------------------------------
     # Column Element Helpers (handles dense arrays and ConstantArray)
     # ------------------------------------------------------------------
+    # Returns the output row count for 0-or-1-argument generator UDFs (`1` when no args are given).
     private def self.zero_arg_length(args : Array(Arrow::ColumnArray)) : Int32
       args.empty? ? 1 : args[0].length
     end
 
+    # Unwraps nested `Arrow::ConstantArray` wrappers and returns `{underlying_array, effective_row}`.
     private def self.unwrap_row(arr : Arrow::ColumnArray, row : Int32) : {Arrow::ColumnArray, Int32}
       while arr.is_a?(Arrow::ConstantArray)
         arr = arr.value
@@ -79,6 +81,7 @@ module QueryFlow
       {arr, row}
     end
 
+    # Reads a nullable UTF-8 string from `arr` at `row` (`Utf8ViewArray` or `DictionaryArray`).
     private def self.read_string(arr : Arrow::ColumnArray, row : Int32) : String?
       arr, row = unwrap_row(arr, row)
       return nil if arr.is_a?(Arrow::NullColumnArray) || arr.null?(row)
@@ -100,6 +103,7 @@ module QueryFlow
       read_string(arr, row).try(&.to_slice)
     end
 
+    # Reads raw bytes from `arr` at `row` (`BinaryViewArray`, `Utf8ViewArray`, or stringified fallback).
     private def self.read_bytes(arr : Arrow::ColumnArray, row : Int32) : Bytes?
       arr, row = unwrap_row(arr, row)
       return nil if arr.is_a?(Arrow::NullColumnArray) || arr.null?(row)
@@ -117,6 +121,7 @@ module QueryFlow
       end
     end
 
+    # Reads an integer value from `arr` at `row` widened to `Int64`, or `nil` if NULL.
     private def self.read_int64(arr : Arrow::ColumnArray, row : Int32) : Int64?
       arr, row = unwrap_row(arr, row)
       return nil if arr.is_a?(Arrow::NullColumnArray) || arr.null?(row)
@@ -134,6 +139,7 @@ module QueryFlow
       end
     end
 
+    # Reads a numeric or `Decimal128` value from `arr` at `row` widened to `Float64`, or `nil` if NULL.
     private def self.read_float64(arr : Arrow::ColumnArray, row : Int32) : Float64?
       arr, row = unwrap_row(arr, row)
       return nil if arr.is_a?(Arrow::NullColumnArray) || arr.null?(row)
@@ -154,6 +160,7 @@ module QueryFlow
       end
     end
 
+    # Reads a boolean value from `arr` at `row`, or `nil` if NULL.
     private def self.read_bool(arr : Arrow::ColumnArray, row : Int32) : Bool?
       arr, row = unwrap_row(arr, row)
       return nil if arr.is_a?(Arrow::NullColumnArray) || arr.null?(row)
@@ -164,6 +171,7 @@ module QueryFlow
       end
     end
 
+    # Formats any supported scalar column element at `row` as a `String`, or `nil` if NULL.
     private def self.read_as_string(arr : Arrow::ColumnArray, row : Int32) : String?
       arr, row = unwrap_row(arr, row)
       return nil if arr.is_a?(Arrow::NullColumnArray) || arr.null?(row)
@@ -202,9 +210,12 @@ module QueryFlow
     # ------------------------------------------------------------------
     # Generic Value Comparison, Equality, Hashing & Polymorphic Gathering
     # ------------------------------------------------------------------
+    # Pointer pair referencing a single element `{source_array, row_index}`.
     private alias ArrayRef = {Arrow::ColumnArray, Int32}
+    # Canonical hashable scalar key used for set operations on list elements.
     private alias HashKey = Nil | Bool | Int64 | UInt64 | Float64 | String | Bytes
 
+    # Computes the common supertype across `types`, ignoring `Null` and recursing into `List` types.
     private def self.common_element_type(types : Array(Arrow::DataType)) : Arrow::DataType
       return Arrow::DataType.null if types.empty?
       acc = Arrow::DataType.null
@@ -223,6 +234,8 @@ module QueryFlow
       acc
     end
 
+    # Casts `arr` to `target_dt` for UDF execution, materializing `ConstantArray`s
+    # and handling `NullColumnArray`s safely.
     private def self.cast_array_for_udf(
       arr : Arrow::ColumnArray,
       target_dt : Arrow::DataType,
@@ -355,6 +368,7 @@ module QueryFlow
       end
     end
 
+    # Lexicographically compares two byte slices, returning `-1`, `0`, or `1`.
     private def self.cmp_bytes(a : Bytes, b : Bytes) : Int32
       min_len = Math.min(a.size, b.size)
       if min_len > 0
@@ -364,6 +378,7 @@ module QueryFlow
       a.size <=> b.size
     end
 
+    # Total-order comparison of two `Float64` values placing `NaN` greater than all finite numbers.
     private def self.cmp_float64(a : Float64, b : Float64) : Int32
       return 0 if a.nan? && b.nan?
       return 1 if a.nan?
@@ -633,6 +648,7 @@ module QueryFlow
       end
     end
 
+    # Builds a signed integer `Arrow::PrimitiveArray(T)` from optional `ArrayRef` pointers.
     private def self.build_int_from_refs(
       refs : Array(ArrayRef?),
       type : T.class,
@@ -668,6 +684,7 @@ module QueryFlow
       end
     end
 
+    # Builds an unsigned integer `Arrow::PrimitiveArray(T)` from optional `ArrayRef` pointers.
     private def self.build_uint_from_refs(
       refs : Array(ArrayRef?),
       type : T.class,

@@ -427,6 +427,7 @@ module QueryFlow
       end
     end
 
+    # Returns `true` if `ch` starts a regex repetition quantifier (`*`, `+`, or `{`).
     private def self.quantifier_start?(ch : Char) : Bool
       ch == '*' || ch == '+' || ch == '{'
     end
@@ -448,6 +449,7 @@ module QueryFlow
     # ------------------------------------------------------------------
     # List-Element Readers for SQL UDF Registration
     # ------------------------------------------------------------------
+    # Reads non-null numeric elements of a `ListArray` at `row` as `Array(Float64)`, or `nil` if the list is NULL.
     private def self.read_float_list(arr : Arrow::ColumnArray, row : Int32) : Array(Float64)?
       if arr.is_a?(Arrow::ConstantArray)
         return read_float_list(arr.value, 0)
@@ -466,6 +468,7 @@ module QueryFlow
       vals
     end
 
+    # Reads nullable numeric elements of a `ListArray` at `row` as `Array(Float64?)`, or `nil` if the list is NULL.
     private def self.read_nullable_float_list(arr : Arrow::ColumnArray, row : Int32) : Array(Float64?)?
       if arr.is_a?(Arrow::ConstantArray)
         return read_nullable_float_list(arr.value, 0)
@@ -482,6 +485,7 @@ module QueryFlow
       vals
     end
 
+    # Reads non-null integer elements of a `ListArray` at `row` as `Array(Int64)`, or `nil` if the list is NULL.
     private def self.read_int64_list(arr : Arrow::ColumnArray, row : Int32) : Array(Int64)?
       if arr.is_a?(Arrow::ConstantArray)
         return read_int64_list(arr.value, 0)
@@ -503,6 +507,8 @@ module QueryFlow
     # ------------------------------------------------------------------
     # SQL UDF Registration for All Observability Functions
     # ------------------------------------------------------------------
+    # Registers PromQL, OpenTelemetry histogram, gapfill, and ReDoS-safe regex
+    # SQL UDFs on `session`.
     private def self.register_observability_functions(session : Session) : Nil
       # rate(values_list, timestamps_list) -> Float64
       session.register_udf("rate", Arrow::DataType.float64) do |args, pool|
